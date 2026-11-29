@@ -57,7 +57,8 @@ fun HomeScreen(
     ) {
         Text("AKDownloader", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Collez le lien d'un fichier direct (.mp3, .mp4…) ou d'une page web : les médias exposés publiquement seront détectés automatiquement.",
+            "Collez le lien d'un fichier direct (.mp3, .mp4…) ou d'une page web : " +
+                "si c'est une page, les médias exposés publiquement y seront détectés automatiquement.",
             style = MaterialTheme.typography.bodySmall,
         )
 
@@ -70,7 +71,10 @@ fun HomeScreen(
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { viewModel.downloadDirect() }, enabled = url.isNotBlank()) {
+            Button(
+                onClick = { viewModel.downloadDirect(onQueued = onDownloadQueued) },
+                enabled = url.isNotBlank() && !analyzing,
+            ) {
                 Icon(Icons.Filled.Download, contentDescription = null)
                 Spacer(Modifier.size(4.dp))
                 Text("Télécharger")

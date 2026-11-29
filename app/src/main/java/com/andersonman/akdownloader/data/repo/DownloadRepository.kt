@@ -73,15 +73,38 @@ class DownloadRepository(private val dao: DownloadDao) {
 
     private fun extractMediaUrls(html: String, baseUrl: String): List<String> {
         val results = LinkedHashSet<String>()
+
+        fun addCandidate(candidate: String?) {
+            val trimmed = candidate?.trim().takeUnless { it.isNullOrBlank() } ?: return
+            if (!isMediaUrl(trimmed)) return
+            val absolute = runCatching {
+                java.net.URI(trimmed).resolve(java.net.URI(baseUrl)).toString()
+            }.getOrDefault(trimmed)
+            if (absolute.startsWith("http")) results.add(absolute)
+        }
+
+        // Balises Open Graph / Twitter Card : la vidéo ou l'audio "officiel" de la page.
+        // Les deux ordres attribut/content sont gérés.
+        val ogRegexes = listOf(
+            Regex(
+                """(?:property|name)\s*=\s*["'](?:og:video|og:video:secure_url|og:video:url|og:audio|og:audio:secure_url|twitter:player:stream)["'][^>]*?\scontent\s*=\s*["']([^"']*)["']""",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex(
+                """content\s*=\s*["']([^"']*)["'][^>]*?\s(?:property|name)\s*=\s*["'](?:og:video|og:video:secure_url|og:video:url|og:audio|og:audio:secure_url|twitter:player:stream)["']""",
+                RegexOption.IGNORE_CASE,
+            ),
+        )
+        for (regex in ogRegexes) {
+            for (match in regex.findAll(html)) addCandidate(match.groupValues.getOrNull(1))
+        }
+
+        // Attributs classiques puis URLs nues dans le code de la page.
         val attributeRegex = Regex("""(?:src|href|source|file|url|content)\s*[:=]\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         val bareRegex = Regex("""https?://[^\s"'<>\\]+""", RegexOption.IGNORE_CASE)
 
         for (match in attributeRegex.findAll(html) + bareRegex.findAll(html)) {
-            val candidate = (match.groupValues.getOrNull(1) ?: match.value)
-            if (!isMediaUrl(candidate)) continue
-            val absolute = runCatching { java.net.URI(candidate).resolve(java.net.URI(baseUrl)).toString() }
-                .getOrDefault(candidate)
-            if (absolute.startsWith("http")) results.add(absolute)
+            addCandidate(match.groupValues.getOrNull(1) ?: match.value)
             if (results.size >= MAX_RESULTS) break
         }
         return results.toList()
