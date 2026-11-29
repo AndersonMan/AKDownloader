@@ -105,6 +105,18 @@ class DownloadService : Service() {
         val mime = probe.contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotBlank() }
             ?: entity.mimeType.ifBlank { "application/octet-stream" }
 
+        // Ne jamais enregistrer une page web comme si c'était un média :
+        // si le serveur répond avec du HTML, c'est que l'URL est une page (lecteur),
+        // pas un fichier direct.
+        if (mime.startsWith("text/html", ignoreCase = true) || mime == "application/xhtml+xml") {
+            dao.updateError(
+                id,
+                DownloadEntity.Status.FAILED.name,
+                "Ce lien est une page web, pas un fichier média. Utilisez « Analyser la page » sur l'accueil ou le navigateur intégré."
+            )
+            return
+        }
+
         val cacheFile = File(cacheDir, "download_" + id + ".part")
         val metaFile = File(cacheDir, "download_" + id + ".meta")
 
